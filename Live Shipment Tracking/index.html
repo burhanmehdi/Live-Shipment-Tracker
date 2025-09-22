@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OceanTrack - Live Vessel Tracking</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet.js for interactive map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    
+    <!-- Leaflet.markercluster for handling many markers -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css" />
+    <script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster-src.js"></script>
+
+    <!-- Inter Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Custom styles to complement Tailwind */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Dark Slate Blue background */
+            color: #cbd5e1; /* Default light text color */
+        }
+        
+        /* Navy Blue Theme */
+        .bg-navy { background-color: #0a192f; }
+        .text-navy { color: #0a192f; }
+        .border-navy { border-color: #0a192f; }
+        
+        /* Accent color for alerts/highlights */
+        .bg-accent-orange { background-color: #f97316; }
+        .text-accent-orange { color: #f97316; }
+        
+        /* Custom Leaflet popup style */
+        .custom-popup .leaflet-popup-content-wrapper {
+            background: #0a192f;
+            color: #ffffff;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            box-shadow: 0 3px 14px rgba(0,0,0,0.4);
+        }
+        .custom-popup .leaflet-popup-content {
+            margin: 15px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .custom-popup .leaflet-popup-tip {
+            background: #0a192f;
+        }
+        .custom-popup-header {
+            font-weight: 700;
+            font-size: 16px;
+            margin-bottom: 8px;
+            color: #f97316;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .custom-popup p {
+            margin: 4px 0;
+            display: flex;
+            align-items: center;
+        }
+        .custom-popup .detail-icon {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            opacity: 0.7;
+        }
+        
+        /* Map container should have a defined height */
+        #map {
+            height: calc(100vh - 210px); /* Adjust height based on header/footer/controls */
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+
+        /* Responsive height for map on smaller screens */
+        @media (max-width: 768px) {
+            #map {
+                height: calc(100vh - 280px); /* Taller controls section on mobile */
+            }
+        }
+
+        /* Loading Spinner Style for Dark Theme */
+        .loader {
+            border: 5px solid #334155; /* Darker grey */
+            border-top: 5px solid #60a5fa; /* Light Blue */
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Marker Cluster Customization */
+        .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large {
+            background-color: rgba(10, 25, 47, 0.7);
+        }
+        .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div {
+            background-color: rgba(249, 115, 22, 0.9);
+            color: #fff;
+        }
+
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Header Section -->
+    <header class="bg-navy text-white shadow-lg">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center">
+                    <svg class="h-8 w-8 text-white mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2h8a2 2 0 002-2v-1a2 2 0 012-2h1.945M7.8 14.732L9.2 16.132a2 2 0 002.828 0l1.4-1.4M12 21a9 9 0 100-18 9 9 0 000 18z"/>
+                    </svg>
+                    <span class="font-bold text-xl tracking-wider">OceanTrack</span>
+                </div>
+                <div class="flex items-center">
+                    <button class="bg-slate-700 text-white font-semibold py-2 px-4 border border-slate-600 rounded-md text-sm hover:bg-slate-600 transition duration-150 ease-in-out">
+                        Login
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto p-4 sm:p-6 lg:p-8 relative">
+        
+        <!-- Controls: Search and Filter -->
+        <div class="bg-slate-800 p-4 rounded-lg shadow-lg mb-6 border border-slate-700">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Search Bar -->
+                <div class="md:col-span-2">
+                    <label for="search" class="block text-sm font-medium text-slate-300">Find Vessel</label>
+                    <div class="mt-1 relative rounded-md shadow-sm">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+                            </svg>
+                        </div>
+                        <input type="text" name="search" id="search-input" class="block w-full pl-10 sm:text-sm rounded-md bg-slate-700 border-slate-600 text-white placeholder-gray-400 focus:ring-blue-500 focus:border-blue-500" placeholder="Search by Name or IMO Number">
+                    </div>
+                </div>
+                
+                <!-- Filter Dropdown -->
+                <div>
+                    <label for="ship-type" class="block text-sm font-medium text-slate-300">Ship Type</label>
+                    <select id="ship-type-filter" name="ship-type" class="mt-1 block w-full pl-3 pr-10 py-2 text-base rounded-md bg-slate-700 border-slate-600 text-white focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                        <option value="all">All Types</option>
+                        <option value="Container">Container</option>
+                        <option value="Tanker">Tanker</option>
+                        <option value="Bulk Carrier">Bulk Carrier</option>
+                        <option value="Cargo">Cargo</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Map Container -->
+        <div class="relative">
+            <!-- Loading Spinner Overlay -->
+            <div id="loader-overlay" class="absolute inset-0 bg-slate-900 bg-opacity-75 flex items-center justify-center z-[1000]">
+                 <div class="loader"></div>
+            </div>
+            <!-- Interactive Map -->
+            <div id="map"></div>
+        </div>
+        
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-navy text-white">
+        <div class="container mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-sm text-slate-400">
+            <p>&copy; 2025 OceanTrack. All rights reserved.</p>
+            <p class="mt-1">Contact: info@oceantrack.com | +1 (555) 123-4567</p>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            // --- 1. SETUP ---
+            let allVessels = []; // This will hold the master list of vessels from the "API"
+            const loader = document.getElementById('loader-overlay');
+            const mapElement = document.getElementById('map');
+            
+            // Initialize the map
+            mapElement.style.visibility = 'hidden'; // Hide map initially
+            const map = L.map('map').setView([20, 0], 2.5);
+            
+            // Use professional light map tiles from CartoDB (no API key required)
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                subdomains: 'abcd',
+                maxZoom: 20
+            }).addTo(map);
+
+            // Initialize marker cluster group
+            const markers = L.markerClusterGroup();
+            map.addLayer(markers);
+
+            // --- 2. API SIMULATION ---
+            function generateMockVessels(count = 2000) {
+                // Define realistic shipping hotspots and lanes
+                const shippingHotspots = [
+                    { name: 'Strait of Malacca', latRange: [1, 6], lonRange: [98, 104], density: 15 },
+                    { name: 'East China Sea (Shanghai)', latRange: [28, 33], lonRange: [122, 128], density: 12 },
+                    { name: 'English Channel', latRange: [49.5, 51], lonRange: [-5, 2], density: 10 },
+                    { name: 'US West Coast (LA)', latRange: [32, 36], lonRange: [-122, -117], density: 8 },
+                    { name: 'Suez Canal Approach (Med)', latRange: [31, 33], lonRange: [29, 32], density: 7 },
+                    { name: 'Suez Canal Approach (Red Sea)', latRange: [27, 29.5], lonRange: [32.5, 34.5], density: 7 },
+                    { name: 'Strait of Gibraltar', latRange: [35.5, 36.5], lonRange: [-6, -5], density: 7 },
+                    { name: 'Panama Canal', latRange: [8, 10], lonRange: [-81, -79], density: 6 },
+                    { name: 'US East Coast (NY)', latRange: [38, 41], lonRange: [-74, -71], density: 6 },
+                    { name: 'Persian Gulf', latRange: [24, 28], lonRange: [49, 53], density: 5 },
+                    { name: 'North Atlantic Route', latRange: [40, 50], lonRange: [-50, -20], density: 4 },
+                    { name: 'North Pacific Route', latRange: [35, 45], lonRange: [150, 180], density: 4 },
+                    { name: 'Indian Ocean Route', latRange: [-10, 0], lonRange: [60, 80], density: 3 },
+                ];
+
+                // Create a weighted list for random selection
+                const weightedHotspots = [];
+                shippingHotspots.forEach(spot => {
+                    for (let i = 0; i < spot.density; i++) {
+                        weightedHotspots.push(spot);
+                    }
+                });
+
+                 return new Promise(resolve => {
+                    setTimeout(() => { // Simulate network delay
+                        const generatedVessels = [];
+                        const generatedImos = new Set(); // To ensure unique IMOs
+                        const types = ['Container', 'Tanker', 'Bulk Carrier', 'Cargo'];
+                        const statuses = ['Underway', 'Anchored', 'Moored'];
+                        const destinations = ['Shanghai', 'Singapore', 'Rotterdam', 'Los Angeles', 'Dubai', 'Tokyo', 'New York'];
+                        const flags = [
+                            { name: 'Panama', code: 'PA' }, { name: 'Liberia', code: 'LR' }, 
+                            { name: 'Marshall Islands', code: 'MH' }, { name: 'Hong Kong', code: 'HK' },
+                            { name: 'Singapore', code: 'SG' }, { name: 'Malta', code: 'MT' },
+                            { name: 'China', code: 'CN' }, { name: 'Greece', code: 'GR' }
+                        ];
+                        
+                        while (generatedVessels.length < count) {
+                            const hotspot = weightedHotspots[Math.floor(Math.random() * weightedHotspots.length)];
+                            const lat = hotspot.latRange[0] + Math.random() * (hotspot.latRange[1] - hotspot.latRange[0]);
+                            const lon = hotspot.lonRange[0] + Math.random() * (hotspot.lonRange[1] - hotspot.lonRange[0]);
+                            const imo = `${Math.floor(9000000 + Math.random() * 1000000)}`;
+
+                            if (!generatedImos.has(imo)) {
+                                generatedImos.add(imo);
+                                generatedVessels.push({
+                                    name: `Vessel ${Math.floor(1000 + Math.random() * 9000)}`,
+                                    imo: imo,
+                                    type: types[Math.floor(Math.random() * types.length)],
+                                    lat: lat,
+                                    lon: lon,
+                                    destination: destinations[Math.floor(Math.random() * destinations.length)],
+                                    eta: `2025-10-${Math.floor(1 + Math.random() * 28)} ${Math.floor(Math.random()*24)}:00 UTC`,
+                                    status: statuses[Math.floor(Math.random() * statuses.length)],
+                                    flag: flags[Math.floor(Math.random() * flags.length)],
+                                    speed: (10 + Math.random() * 15).toFixed(1), // knots
+                                    course: Math.floor(Math.random() * 360), // degrees
+                                    draught: (5 + Math.random() * 10).toFixed(1) // meters
+                                });
+                            }
+                        }
+                        resolve(generatedVessels);
+                    }, 1500); // 1.5 second delay
+                });
+            }
+
+            // --- 3. HELPER FUNCTIONS ---
+            function createVesselIcon(type, course) {
+                let color = '#94a3b8'; // Default: Slate
+                if (type === 'Container') color = '#3b82f6'; // Blue
+                if (type === 'Tanker') color = '#facc15'; // Yellow
+                if (type === 'Bulk Carrier') color = '#22c55e'; // Green
+                
+                const svgIcon = `
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="32" height="32" fill="${color}" style="filter: drop-shadow(0 0 3px ${color}); transform: rotate(${course}deg);">
+                        <path d="M21.92,11.6C21.42,11.22 20.7,11 20,11H4a1,1,0,0,0-1,1v5a1,1,0,0,0,1,1H20a1,1,0,0,0,1-1V12.42A2.06,2.06,0,0,0,21.92,11.6ZM15,16H9V13h6Zm2,0V13h2v3Zm-9,0V13H6v3ZM2.85,8.27A2,2,0,0,0,2,10H22a2,2,0,0,0-0.85-1.73l-9-5.14a1,1,0,0,0-1,0Z"/>
+                    </svg>
+                `;
+
+                return L.divIcon({ html: svgIcon, className: '', iconSize: [32, 32], iconAnchor: [16, 16] });
+            }
+            
+            function formatRelativeTime(etaString) {
+                const now = new Date('2025-09-23T00:44:00.000+05:30');
+                const etaDate = new Date(etaString);
+                const diffMs = etaDate - now;
+
+                if (diffMs < 0) {
+                    return `<span class="text-blue-400">Arrived</span>`;
+                }
+                const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+                const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+
+                if (days > 0) {
+                    return `<span class="text-teal-400">in ${days}d ${hours}h</span>`;
+                }
+                if (hours > 0) {
+                    return `<span class="text-teal-400">in ${hours}h ${minutes}m</span>`;
+                }
+                if (minutes > 0) {
+                    return `<span class="text-teal-400">in ${minutes}m</span>`;
+                }
+                return `<span class="text-yellow-400">Arriving now</span>`;
+            }
+
+            function createPopupContent(vessel) {
+                const relativeEta = formatRelativeTime(vessel.eta);
+                return `
+                    <div class="custom-popup-header">
+                        <span>${vessel.name}</span>
+                        <span class="flex items-center text-sm font-normal text-slate-300">
+                            ${vessel.flag.name}
+                            <img src="https://flagsapi.com/${vessel.flag.code.toUpperCase()}/shiny/24.png" alt="${vessel.flag.name}" class="inline-block h-4 ml-2 rounded-sm" />
+                        </span>
+                    </div>
+                    <p><strong>IMO:</strong> ${vessel.imo}</p>
+                    <p><strong>Type:</strong> ${vessel.type}</p>
+                    <p><strong>Destination:</strong> ${vessel.destination}</p>
+                    <p><strong>ETA:</strong> ${vessel.eta} (${relativeEta})</p>
+                    <p><strong>Status:</strong> <span class="font-semibold ${vessel.status === 'Underway' ? 'text-green-400' : 'text-yellow-400'}">${vessel.status}</span></p>
+                    <hr class="border-slate-600 my-2">
+                    <p>
+                        <svg class="detail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h8a1 1 0 001-1zM13 16l-4-4m4 4l4-4m-4-4v4h4" /></svg>
+                        <strong>Speed:</strong> ${vessel.speed} kn
+                    </p>
+                    <p>
+                        <svg class="detail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                        <strong>Draught:</strong> ${vessel.draught} m
+                    </p>
+                    <p>
+                        <svg class="detail-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+                        <strong>Course:</strong> ${vessel.course}&deg;
+                    </p>
+                `;
+            }
+
+            function drawVessels(vesselsToDraw) {
+                markers.clearLayers();
+                const newMarkers = [];
+                vesselsToDraw.forEach(vessel => {
+                    const marker = L.marker([vessel.lat, vessel.lon], { icon: createVesselIcon(vessel.type, vessel.course) });
+                    marker.bindPopup(createPopupContent(vessel), { className: 'custom-popup' });
+                    newMarkers.push(marker);
+                });
+                markers.addLayers(newMarkers);
+            }
+
+            // --- 4. FILTERING LOGIC ---
+            function filterAndDrawVessels() {
+                const searchTerm = document.getElementById('search-input').value.toLowerCase();
+                const selectedType = document.getElementById('ship-type-filter').value;
+
+                const filteredVessels = allVessels.filter(vessel => {
+                    // Match vessel name containing search term OR IMO starting with search term
+                    const matchesSearch = vessel.name.toLowerCase().includes(searchTerm) || vessel.imo.startsWith(searchTerm);
+                    const matchesType = selectedType === 'all' || vessel.type === selectedType;
+                    return matchesSearch && matchesType;
+                });
+                
+                drawVessels(filteredVessels);
+            }
+            
+            // --- 5. INITIALIZATION ---
+            async function initializeApp() {
+                loader.style.display = 'flex';
+                mapElement.style.visibility = 'hidden';
+
+                allVessels = await generateMockVessels();
+                drawVessels(allVessels);
+
+                loader.style.display = 'none';
+                mapElement.style.visibility = 'visible';
+
+                document.getElementById('search-input').addEventListener('keyup', filterAndDrawVessels);
+                document.getElementById('ship-type-filter').addEventListener('change', filterAndDrawVessels);
+            }
+
+            initializeApp();
+        });
+    </script>
+</body>
+</html>
+
+
+
+

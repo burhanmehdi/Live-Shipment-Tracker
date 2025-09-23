@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OceanTrack - Live Vessel Tracking</title>
+    <title>OceanTrack - Live Vessel, Port & Container Database</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -14,69 +14,53 @@
     <style>
         body {
             font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* slate-900 */
         }
-        #map {
-            height: 100vh;
-            width: 100vw;
-            position: absolute;
-            top: 0;
-            left: 0;
-            z-index: 10;
-        }
-        .leaflet-popup-content-wrapper {
-            background-color: #1a202c; /* slate-900 */
-            color: #e2e8f0; /* slate-200 */
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
-        }
-        .leaflet-popup-content {
-            margin: 15px;
-            font-size: 14px;
-            line-height: 1.6;
-        }
-        .leaflet-popup-tip {
-            background: #1a202c;
-        }
-        .leaflet-popup-close-button {
-            color: #e2e8f0 !important;
-        }
-        .vessel-icon {
-            transition: transform 0.3s ease;
-            font-size: 24px;
-            text-shadow: 0 0 5px rgba(0,0,0,0.7);
-        }
-        .marker-cluster {
-            background-clip: padding-box;
-            border-radius: 20px;
-        }
-        .marker-cluster div {
-            width: 30px;
-            height: 30px;
-            margin-left: 5px;
-            margin-top: 5px;
-            text-align: center;
-            border-radius: 15px;
-            font: 12px "Helvetica Neue", Arial, Helvetica, sans-serif;
-        }
-        .marker-cluster span {
-            line-height: 30px;
-        }
+        #map-container { height: calc(100vh - 76px); position: relative; }
+        #map { height: 100%; width: 100%; z-index: 10; background-color: #0f172a; }
+        .leaflet-popup-content-wrapper { background-color: #1e293b; color: #e2e8f0; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); border: 1px solid #334155; }
+        .leaflet-popup-content { margin: 15px; font-size: 14px; line-height: 1.6; width: 280px !important; }
+        .leaflet-popup-tip { background: #1e293b; }
+        .leaflet-popup-close-button { color: #e2e8f0 !important; }
+        .leaflet-tooltip { background-color: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 10px; box-shadow: none; font-weight: 600; }
+        .vessel-icon { transition: transform 0.3s ease; font-size: 18px; text-shadow: 0 0 5px rgba(0,0,0,0.7); }
+        .marker-cluster div { width: 30px; height: 30px; margin-left: 5px; margin-top: 5px; text-align: center; border-radius: 15px; font: 12px "Helvetica Neue", Arial, Helvetica, sans-serif; }
+        .marker-cluster span { line-height: 30px; }
+        .table-responsive { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        /* Timeline styles */
+        .timeline-item { position: relative; padding-left: 30px; padding-bottom: 20px; }
+        .timeline-item:last-child { padding-bottom: 0; }
+        .timeline-item::before { content: ''; position: absolute; left: 8px; top: 8px; width: 2px; height: 100%; background-color: #334155; }
+        .timeline-item:last-child::before { display: none; }
+        .timeline-dot { position: absolute; left: 0; top: 5px; height: 18px; width: 18px; background-color: #0f172a; border: 3px solid #38bdf8; border-radius: 50%; z-index: 1; }
+        .timeline-duration { position: absolute; left: 30px; top: 100%; transform: translateY(50%); color: #94a3b8; font-size: 12px; }
     </style>
 </head>
-<body class="bg-slate-900 text-white overflow-hidden">
+<body class="text-white overflow-hidden">
 
-    <div id="map"></div>
+    <!-- Header -->
+    <header class="bg-slate-800 p-4 shadow-lg z-30 relative">
+        <div class="flex flex-col md:flex-row items-center gap-4">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-ship text-2xl text-cyan-400"></i>
+                <h1 class="text-2xl font-bold text-white">OceanTrack</h1>
+            </div>
+            <div class="flex items-center gap-2 bg-slate-700 rounded-md p-1">
+                <button id="show-map-btn" class="px-4 py-1 rounded-md bg-cyan-600 text-white font-semibold">Fleet Explorer</button>
+                <button id="show-db-btn" class="px-4 py-1 rounded-md text-slate-300 font-semibold">Database Explorer</button>
+            </div>
+            <div class="flex-grow"></div>
+            <div id="auth-container" class="flex items-center"></div>
+        </div>
+    </header>
 
-    <!-- UI Controls Overlay -->
-    <div class="absolute top-0 left-0 p-4 z-20 w-full md:w-auto">
-        <div class="bg-slate-800 bg-opacity-80 backdrop-blur-md p-4 rounded-lg shadow-2xl w-full">
-            <div class="flex flex-col md:flex-row items-center gap-4">
-                <div class="flex items-center gap-3">
-                    <i class="fa-solid fa-ship text-2xl text-cyan-400"></i>
-                    <h1 class="text-2xl font-bold text-white">OceanTrack</h1>
-                </div>
-                <div class="relative flex-grow w-full md:w-64">
-                    <input type="text" id="search-input" placeholder="Search by Name or IMO Number" class="bg-slate-700 text-white placeholder-slate-400 w-full pl-10 pr-4 py-2 rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-500 transition">
+    <!-- Map View -->
+    <main id="map-container">
+        <div id="map"></div>
+        <div class="absolute top-4 left-4 z-20 w-auto max-w-xs md:max-w-none">
+             <div id="map-controls" class="bg-slate-800 bg-opacity-80 backdrop-blur-md p-4 rounded-lg shadow-2xl flex flex-col md:flex-row items-center gap-4">
+                 <div class="relative flex-grow w-full md:w-64">
+                    <input type="text" id="search-input" placeholder="Search live vessels..." class="bg-slate-700 text-white placeholder-slate-400 w-full pl-10 pr-4 py-2 rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-500 transition">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
                 </div>
                 <div class="relative w-full md:w-48">
@@ -89,25 +73,90 @@
                     </select>
                     <i class="fa-solid fa-chevron-down absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"></i>
                 </div>
-                <div class="flex-grow"></div>
-                 <div id="auth-container" class="flex items-center">
-                    <!-- This will be populated by JavaScript -->
+            </div>
+        </div>
+        <div id="loader" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 hidden"><div class="flex items-center gap-3 bg-slate-800 bg-opacity-80 backdrop-blur-md p-4 rounded-lg"><i class="fa-solid fa-spinner fa-spin text-2xl text-cyan-400"></i><span class="text-white font-medium">Fetching Live Data...</span></div></div>
+    </main>
+
+    <!-- Database View -->
+    <main id="database-container" class="hidden p-4 md:p-8 overflow-y-auto" style="height: calc(100vh - 76px);">
+        <div class="bg-slate-800 p-4 rounded-lg">
+            <!-- Tabs -->
+            <div class="flex border-b border-slate-600 mb-4">
+                <button id="vessels-tab-btn" class="px-6 py-2 text-lg font-semibold border-b-2 border-cyan-500 text-white">Vessels</button>
+                <button id="ports-tab-btn" class="px-6 py-2 text-lg font-semibold text-slate-400">Ports</button>
+                <button id="containers-tab-btn" class="px-6 py-2 text-lg font-semibold text-slate-400">Containers</button>
+            </div>
+
+            <!-- Vessels Search Section -->
+            <div id="vessels-content">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 p-4 bg-slate-700 rounded-md mb-4">
+                    <input type="text" id="db-vessel-search" placeholder="Search by Ship name / IMO" class="bg-slate-600 p-2 rounded-md placeholder-slate-400 col-span-1 md:col-span-2 lg:col-span-1">
+                    <input type="text" id="db-vessel-flag" placeholder="Any flag" class="bg-slate-600 p-2 rounded-md placeholder-slate-400">
+                    <select id="db-vessel-type" class="bg-slate-600 p-2 rounded-md"><option>Any type</option><option>Container</option><option>Tanker</option></select>
+                    <div class="flex items-center gap-2"><input type="checkbox" id="db-in-service" class="form-checkbox h-5 w-5 bg-slate-600 text-cyan-600" checked><label for="db-in-service">In Service</label></div>
+                    <div class="flex gap-2"><input type="number" placeholder="Length min" class="w-1/2 bg-slate-600 p-2 rounded-md"><input type="number" placeholder="max" class="w-1/2 bg-slate-600 p-2 rounded-md"></div>
+                    <div class="flex gap-2"><input type="number" placeholder="GT min" class="w-1/2 bg-slate-600 p-2 rounded-md"><input type="number" placeholder="max" class="w-1/2 bg-slate-600 p-2 rounded-md"></div>
+                    <div class="flex gap-2"><input type="number" placeholder="Built min" class="w-1/2 bg-slate-600 p-2 rounded-md"><input type="number" placeholder="max" class="w-1/2 bg-slate-600 p-2 rounded-md"></div>
+                    <div class="flex gap-4">
+                        <button id="db-vessel-search-btn" class="bg-green-600 hover:bg-green-500 px-6 py-2 rounded-md font-semibold">Search</button>
+                        <button class="text-slate-400 hover:text-white">Reset</button>
+                    </div>
+                </div>
+                <p id="vessel-results-count" class="mb-2 text-slate-400"></p>
+                <div class="table-responsive bg-slate-700 rounded-md">
+                    <table class="w-full text-left">
+                        <thead class="border-b border-slate-600"><tr><th class="p-3">Vessel</th><th class="p-3">Built</th><th class="p-3">GT</th><th class="p-3">DWT</th><th class="p-3">Size (m)</th></tr></thead>
+                        <tbody id="vessel-results-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Ports Search Section -->
+            <div id="ports-content" class="hidden">
+                 <div class="flex flex-col md:flex-row gap-4 p-4 bg-slate-700 rounded-md mb-4">
+                     <input type="text" id="db-port-search" placeholder="Search ports by name or LOCODE" class="flex-grow bg-slate-600 p-2 rounded-md placeholder-slate-400">
+                     <input type="text" id="db-port-country" placeholder="All countries" class="flex-grow bg-slate-600 p-2 rounded-md placeholder-slate-400">
+                 </div>
+                 <p id="port-results-count" class="mb-2 text-slate-400"></p>
+                 <div class="table-responsive bg-slate-700 rounded-md">
+                     <table class="w-full text-left">
+                         <thead class="border-b border-slate-600"><tr><th class="p-3">Port</th><th class="p-3">LOCODE</th><th class="p-3">Actions</th></tr></thead>
+                         <tbody id="port-results-tbody"></tbody>
+                     </table>
+                 </div>
+            </div>
+            
+            <!-- Container Tracking Section -->
+            <div id="containers-content" class="hidden">
+                <div class="bg-slate-700 p-4 rounded-md">
+                    <div class="flex items-center border-2 border-slate-500 rounded-md p-1 mb-4 max-w-md">
+                        <input type="text" id="container-search-input" placeholder="Enter Container Number (e.g. TRIU80935420)" class="bg-transparent w-full p-2 focus:outline-none">
+                        <button id="container-search-btn" class="bg-cyan-600 hover:bg-cyan-500 rounded-md px-4 py-2"><i class="fa-solid fa-search"></i></button>
+                    </div>
+                    
+                    <div id="container-results" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        <div class="lg:col-span-1 bg-slate-800 p-4 rounded-lg overflow-y-auto" style="max-height: 60vh;">
+                            <div id="container-summary"></div>
+                            <div id="container-timeline" class="mt-4"></div>
+                        </div>
+                        <div class="lg:col-span-2 rounded-lg" style="min-height: 400px;">
+                            <div id="container-map" class="h-full w-full rounded-lg"></div>
+                        </div>
+                    </div>
+                     <div id="container-no-results" class="text-center p-8 text-slate-400">
+                        <i class="fa-solid fa-box-open text-4xl mb-4"></i>
+                        <p>Enter a container number to start tracking.</p>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+    </main>
     
-    <!-- Loading Spinner -->
-    <div id="loader" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 hidden">
-        <div class="flex items-center gap-3 bg-slate-800 bg-opacity-80 backdrop-blur-md p-4 rounded-lg">
-             <i class="fa-solid fa-spinner fa-spin text-2xl text-cyan-400"></i>
-             <span class="text-white font-medium">Fetching Live Data...</span>
-        </div>
-    </div>
-
     <!-- Login Modal -->
     <div id="login-modal" class="fixed inset-0 bg-black bg-opacity-70 z-50 hidden flex items-center justify-center">
-        <div class="bg-slate-800 p-8 rounded-lg shadow-2xl w-full max-w-sm">
+        <div class="bg-slate-800 p-8 rounded-lg shadow-2xl w-full max-w-sm relative">
+            <button id="close-modal-btn" class="absolute top-4 right-4 text-slate-400 hover:text-white"><i class="fa-solid fa-times text-2xl"></i></button>
             <h2 class="text-2xl font-bold text-center text-white mb-6">Login or Sign Up</h2>
             <div class="space-y-4">
                 <input type="email" id="email" placeholder="Email" class="w-full bg-slate-700 text-white p-3 rounded-md focus:outline-none focus:ring-2 focus:ring-cyan-500">
@@ -117,270 +166,307 @@
                 <button id="login-btn" class="flex-1 bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 px-4 rounded-md transition">Login</button>
                 <button id="signup-btn" class="flex-1 bg-slate-600 hover:bg-slate-500 text-white font-bold py-2 px-4 rounded-md transition">Sign Up</button>
             </div>
-            <button id="close-modal-btn" class="absolute top-4 right-4 text-slate-400 hover:text-white">
-                <i class="fa-solid fa-times text-2xl"></i>
-            </button>
-             <p id="auth-error" class="text-red-400 text-center mt-4 h-4"></p>
+            <p id="auth-error" class="text-red-400 text-center mt-4 h-4"></p>
         </div>
     </div>
 
-
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { 
-            getAuth, 
-            createUserWithEmailAndPassword, 
-            signInWithEmailAndPassword, 
-            onAuthStateChanged, 
-            signOut 
-        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         
-        // --- 1. CONFIGURATION & INITIALIZATION ---
+        // --- 1. CONFIGURATION ---
         const firebaseConfig = {
-            apiKey: "YOUR_API_KEY",
-            authDomain: "YOUR_AUTH_DOMAIN",
-            projectId: "YOUR_PROJECT_ID",
-            storageBucket: "YOUR_STORAGE_BUCKET",
-            messagingSenderId: "YOUR_SENDER_ID",
-            appId: "YOUR_APP_ID"
+            // apiKey: "YOUR_API_KEY",
+            // authDomain: "YOUR_AUTH_DOMAIN",
+            // projectId: "YOUR_PROJECT_ID",
         };
-        // NOTE: Replace with your actual Firebase config. For this prototype, it will still run without it, but auth will fail.
+        
+        let app, auth = null;
+        try {
+            if (!firebaseConfig.apiKey) throw new Error("Firebase config is missing. Auth features disabled.");
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+        } catch (error) {
+            console.warn(error.message);
+        }
 
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-
-        let map;
-        let markers = L.markerClusterGroup({
-            chunkedLoading: true,
-            maxClusterRadius: 60
-        });
+        let map, containerMap;
+        let markers = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 40 });
         let currentVessels = [];
         let mapMoveTimeout;
 
-        // --- 2. CORE MAP & API LOGIC ---
-        function initializeMap() {
-            map = L.map('map').setView([20, 0], 3);
-            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-                subdomains: 'abcd',
-                maxZoom: 19
-            }).addTo(map);
+        // --- 2. MOCK DATABASES ---
+        const mockPortDatabase = [ { name: 'Shanghai', country: 'China', flag: 'CN', locode: 'CNSHA', lat: 31.23, lon: 121.47 }, { name: 'Singapore', country: 'Singapore', flag: 'SG', locode: 'SGSIN', lat: 1.29, lon: 103.85 }, { name: 'Rotterdam', country: 'Netherlands', flag: 'NL', locode: 'NLRTM', lat: 51.92, lon: 4.47 }];
+        const mockContainerDatabase = { "TRIU80935420": { summary: { number: "TRIU80935420", carrier: "TRITON CONTAINER INTERNATIONAL LTD", origin: { name: "Vila do Conde", date: "20 Jan 2024" }, destination: { name: "Al Dhaid", date: "30 Apr 2024" }, progress: 72 }, journey: [ { port: "Vila do Conde", lat: -3.90, lon: -38.60, date: "2024-01-20", event: "Container arrival at first POL" }, { port: "Vila do Conde", date: "2024-01-30", event: "Container loaded", vessel: "MSC MANYA", duration: "9d 23h" }, { port: "Cristobal", lat: 9.35, lon: -79.90, date: "2024-02-09", event: "Container discharge", vessel: "MSC MANYA" }, { port: "Colon", lat: 9.36, lon: -79.90, date: "2024-02-11", event: "Container loaded", vessel: "MSC MELINE", duration: "18d" }, { port: "Gioia Tauro", lat: 38.43, lon: 15.90, date: "2024-02-29", event: "Container discharge", vessel: "MSC MELINE" } ] } };
+        
+        // --- 3. VIEW & DATABASE LOGIC ---
+        const mapContainer = document.getElementById('map-container'), dbContainer = document.getElementById('database-container'), showMapBtn = document.getElementById('show-map-btn'), showDbBtn = document.getElementById('show-db-btn');
+        const vesselsTabBtn = document.getElementById('vessels-tab-btn'), portsTabBtn = document.getElementById('ports-tab-btn'), containersTabBtn = document.getElementById('containers-tab-btn');
+        const vesselsContent = document.getElementById('vessels-content'), portsContent = document.getElementById('ports-content'), containersContent = document.getElementById('containers-content');
 
-            map.addLayer(markers);
+        const switchView = (isMap) => {
+            mapContainer.classList.toggle('hidden', !isMap);
+            dbContainer.classList.toggle('hidden', isMap);
+            showMapBtn.classList.toggle('bg-cyan-600', isMap);
+            showDbBtn.classList.toggle('bg-cyan-600', !isMap);
+            if(isMap && map) map.invalidateSize();
+        };
 
-            // Fetch initial data and set up listeners for map movement
-            map.on('load moveend zoomend', () => {
-                clearTimeout(mapMoveTimeout);
-                mapMoveTimeout = setTimeout(fetchVesselsForView, 500); // Debounce to avoid rapid firing
+        const switchTab = (activeTab) => {
+            vesselsContent.classList.toggle('hidden', activeTab !== 'vessels');
+            portsContent.classList.toggle('hidden', activeTab !== 'ports');
+            containersContent.classList.toggle('hidden', activeTab !== 'containers');
+            vesselsTabBtn.classList.toggle('border-cyan-500', activeTab === 'vessels');
+            portsTabBtn.classList.toggle('border-cyan-500', activeTab === 'ports');
+            containersTabBtn.classList.toggle('border-cyan-500', activeTab === 'containers');
+        };
+
+        showMapBtn.addEventListener('click', () => switchView(true));
+        showDbBtn.addEventListener('click', () => switchView(false));
+        vesselsTabBtn.addEventListener('click', () => switchTab('vessels'));
+        portsTabBtn.addEventListener('click', () => switchTab('ports'));
+        containersTabBtn.addEventListener('click', () => switchTab('containers'));
+
+        function searchVessels() {
+            const searchTerm = document.getElementById('db-vessel-search').value.toLowerCase();
+            const results = currentVessels.filter(v => 
+                v.name.toLowerCase().includes(searchTerm) || v.imo.includes(searchTerm)
+            );
+            
+            const tbody = document.getElementById('vessel-results-tbody');
+            tbody.innerHTML = '';
+            results.slice(0, 50).forEach(v => {
+                tbody.innerHTML += `<tr class="border-b border-slate-600 hover:bg-slate-600"><td class="p-3"><div class="flex items-center gap-3"><img src="https://placehold.co/60x40/0f172a/38bdf8?text=SHIP" class="rounded-md w-16 object-cover"><div><p class="font-bold">${v.name}</p><p class="text-sm text-slate-400">${v.type}</p></div></div></td><td class="p-3">${v.built}</td><td class="p-3">${v.gt.toLocaleString()}</td><td class="p-3">${v.dwt.toLocaleString()}</td><td class="p-3">${v.length} / ${v.width}</td></tr>`;
             });
+            document.getElementById('vessel-results-count').textContent = `${results.length} of ${currentVessels.length} ships on map are shown.`;
+        }
+
+        function searchPorts() {
+            const nameTerm = document.getElementById('db-port-search').value.toLowerCase();
+            const countryTerm = document.getElementById('db-port-country').value.toLowerCase();
+            const results = mockPortDatabase.filter(p => 
+                (p.name.toLowerCase().includes(nameTerm) || p.locode.toLowerCase().includes(nameTerm)) && 
+                p.country.toLowerCase().includes(countryTerm)
+            );
+
+            const tbody = document.getElementById('port-results-tbody');
+            tbody.innerHTML = '';
+            results.forEach(p => {
+                tbody.innerHTML += `
+                    <tr class="border-b border-slate-600 hover:bg-slate-600">
+                        <td class="p-3">
+                            <div class="flex items-center gap-3">
+                                <img src="https://flags.fmcdn.net/data/flags/mini/${p.flag.toLowerCase()}.png" class="w-6">
+                                <div>
+                                    <p class="font-bold">${p.name}</p>
+                                    <p class="text-sm text-slate-400">${p.country}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="p-3">${p.locode}</td>
+                        <td class="p-3">
+                            <button class="locate-port-btn text-cyan-400 hover:text-cyan-300" data-lat="${p.lat}" data-lon="${p.lon}">
+                                <i class="fa-solid fa-location-crosshairs text-lg"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+            document.getElementById('port-results-count').textContent = `${results.length} ports found.`;
         }
         
-        // Simulates fetching data from JSONCargo API for the current map view
-        async function fetchVesselsForView() {
-            if (!map) return;
-            const bounds = map.getBounds();
-            const loader = document.getElementById('loader');
-            loader.classList.remove('hidden');
+        function searchContainer() {
+            const num = document.getElementById('container-search-input').value.toUpperCase();
+            const data = mockContainerDatabase[num];
+            document.getElementById('container-results').classList.toggle('hidden', !data);
+            document.getElementById('container-no-results').classList.toggle('hidden', data);
+            if (data) displayContainerResults(data);
+        }
+        
+        function displayContainerResults(data) {
+            const summaryDiv = document.getElementById('container-summary');
+            const { summary, journey } = data;
+            summaryDiv.innerHTML = `<h3 class="text-xl font-bold text-cyan-400">${summary.number}</h3><p class="text-sm text-slate-400">${summary.carrier}</p><div class="mt-4 flex justify-between items-center bg-slate-700 p-3 rounded-md"><div><p class="font-bold"><i class="fa-solid fa-flag-checkered mr-2"></i> ${summary.origin.name}</p><p class="text-sm text-slate-400">${summary.origin.date}</p></div><i class="fa-solid fa-arrow-right text-slate-400"></i><div><p class="font-bold"><i class="fa-solid fa-location-dot mr-2"></i> ${summary.destination.name}</p><p class="text-sm text-slate-400">${summary.destination.date}</p></div></div><div class="w-full bg-slate-600 rounded-full h-2.5 mt-3"><div class="bg-green-500 h-2.5 rounded-full" style="width: ${summary.progress}%"></div></div>`;
+            
+            const timelineDiv = document.getElementById('container-timeline');
+            timelineDiv.innerHTML = '';
+            journey.forEach(step => {
+                timelineDiv.innerHTML += `<div class="timeline-item"><div class="timeline-dot"></div><p class="font-bold">${step.port}</p><p class="text-sm text-slate-300">${step.date} - ${step.event}</p>${step.vessel ? `<p class="text-xs text-cyan-400"><i class="fa-solid fa-ship mr-1"></i> ${step.vessel}</p>` : ''}${step.duration ? `<div class="timeline-duration"><i class="fa-solid fa-clock mr-1"></i> ${step.duration}</div>` : ''}</div>`;
+            });
 
-            try {
-                // Simulate an API call with the current map bounds
-                const newVessels = await simulateApiFetch(bounds);
-                currentVessels = newVessels;
-                filterAndDrawVessels(); // Filter based on current search/type and draw
-            } catch (error) {
-                console.error("Failed to fetch vessel data:", error);
-            } finally {
-                loader.classList.add('hidden');
+            if (containerMap) containerMap.remove();
+            containerMap = L.map('container-map').setView([20, 0], 2);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: '...', maxZoom: 19 }).addTo(containerMap);
+            
+            const latLngs = journey.filter(step => step.lat && step.lon).map(step => [step.lat, step.lon]);
+            if (latLngs.length > 0) {
+                const polyline = L.polyline(latLngs, { color: '#16a34a' }).addTo(containerMap);
+                containerMap.fitBounds(polyline.getBounds().pad(0.2));
+                latLngs.forEach((latLng, index) => {
+                    const step = journey.filter(s => s.lat && s.lon)[index];
+                    L.circleMarker(latLng, { radius: 6, color: '#38bdf8', fillColor: '#0f172a', fillOpacity: 1, weight: 2}).addTo(containerMap).bindPopup(`<b>${step.port}</b><br>${step.date}`);
+                });
             }
         }
+        
+        // --- 4. MAP LOGIC ---
+        function initializeMap() {
+            map = L.map('map', { preferCanvas: true }).setView([20, 0], 3);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: '...', maxZoom: 19 }).addTo(map);
+            map.addLayer(markers);
+            map.on('load moveend zoomend', () => { clearTimeout(mapMoveTimeout); mapMoveTimeout = setTimeout(fetchVesselsForView, 500); });
+            fetchVesselsForView();
+        }
 
-        function simulateApiFetch(bounds) {
-             return new Promise(resolve => {
-                setTimeout(() => { // Simulate network delay
-                    const generatedVessels = [];
-                    const generatedImos = new Set();
-                    const types = ['Container', 'Tanker', 'Bulk Carrier', 'Cargo'];
-                    const statuses = ['Underway', 'Anchored', 'Moored'];
-                    const destinations = ['Shanghai', 'Singapore', 'Rotterdam', 'Los Angeles', 'Dubai', 'Tokyo', 'New York'];
-                    const flags = [
-                        { name: 'Panama', code: 'PA' }, { name: 'Liberia', code: 'LR' },
-                        { name: 'Marshall Islands', code: 'MH' }, { name: 'Hong Kong', code: 'HK' },
-                        { name: 'Singapore', code: 'SG' }, { name: 'Malta', code: 'MT' },
-                        { name: 'China', code: 'CN' }, { name: 'Greece', code: 'GR' }
-                    ];
-                    const locationNames = ['N. Atlantic', 'S. China Sea', 'English Channel', 'Suez Canal', 'Strait of Malacca', 'Gulf of Mexico', 'Mediterranean Sea'];
-
-                    const southWest = bounds.getSouthWest();
-                    const northEast = bounds.getNorthEast();
-                    const latRange = northEast.lat - southWest.lat;
-                    const lonRange = northEast.lng - southWest.lng;
-
-                    // Generate more vessels for larger viewports, up to a limit
-                    const vesselCount = Math.min(500, Math.floor(latRange * lonRange * 0.5));
-
-                    for (let i = 0; i < vesselCount; i++) {
-                        const lat = southWest.lat + Math.random() * latRange;
-                        const lon = southWest.lng + Math.random() * lonRange;
-                        const imo = `${Math.floor(9000000 + Math.random() * 1000000)}`;
-
-                        if (!generatedImos.has(imo)) {
-                            generatedImos.add(imo);
-                            generatedVessels.push({
-                                name: `Vessel ${Math.floor(1000 + Math.random() * 9000)}`,
-                                imo: imo,
-                                type: types[Math.floor(Math.random() * types.length)],
-                                lat: lat,
-                                lon: lon,
-                                locationName: locationNames[Math.floor(Math.random() * locationNames.length)],
-                                destination: destinations[Math.floor(Math.random() * destinations.length)],
-                                eta: `2025-10-${Math.floor(1 + Math.random() * 28)} ${Math.floor(Math.random()*24)}:00 UTC`,
-                                status: statuses[Math.floor(Math.random() * statuses.length)],
-                                flag: flags[Math.floor(Math.random() * flags.length)],
-                                speed: (10 + Math.random() * 15).toFixed(1),
-                                course: Math.floor(Math.random() * 360),
-                                draught: (5 + Math.random() * 10).toFixed(1)
-                            });
-                        }
-                    }
-                    resolve(generatedVessels);
-                }, 1000); // 1 second delay
-            });
+        async function fetchVesselsForView() {
+            document.getElementById('loader').classList.remove('hidden');
+            currentVessels = await simulateApiFetch(map.getBounds());
+            filterAndDrawVessels();
+            searchVessels(); // Sync with database explorer
+            document.getElementById('loader').classList.add('hidden');
         }
         
-        // --- 3. RENDERING & UI ---
+        function simulateApiFetch(bounds) {
+            return new Promise(resolve => setTimeout(() => {
+                const vessels = [];
+                const count = Math.min(5000, Math.floor((bounds.getNorthEast().lat - bounds.getSouthWest().lat) * (bounds.getNorthEast().lng - bounds.getSouthWest().lng) * 2));
+                const types = ['Container', 'Tanker', 'Cargo'];
+                const destinations = ['Rotterdam', 'Singapore', 'Shanghai', 'Los Angeles'];
+                const statuses = ['Underway', 'Moored', 'At Anchor'];
+                const locations = ['North Atlantic', 'Suez Canal', 'Strait of Malacca', 'Pacific Ocean'];
+                const flags = [{code:'SG', name:'Singapore'}, {code:'PA', name:'Panama'}, {code:'LR', name:'Liberia'}];
+
+                for (let i = 0; i < count; i++) {
+                    const eta = new Date();
+                    eta.setDate(eta.getDate() + Math.floor(Math.random() * 60));
+                    eta.setHours(Math.floor(Math.random() * 24), Math.floor(Math.random() * 60));
+                    
+                    vessels.push({ 
+                        lat: bounds.getSouthWest().lat + Math.random() * (bounds.getNorthEast().lat - bounds.getSouthWest().lat), 
+                        lon: bounds.getSouthWest().lng + Math.random() * (bounds.getNorthEast().lng - bounds.getSouthWest().lng), 
+                        name: `Vessel ${Math.floor(1000 + Math.random() * 9000)}`, 
+                        imo: `${9000000+i}`, 
+                        type: types[i%3], 
+                        course: Math.random()*360, 
+                        speed: Math.random()*20, 
+                        flag: flags[i%3],
+                        built: 1990 + Math.floor(Math.random() * 35),
+                        gt: Math.floor(20000 + Math.random() * 180000),
+                        dwt: Math.floor(30000 + Math.random() * 250000),
+                        length: Math.floor(150 + Math.random() * 250),
+                        width: Math.floor(25 + Math.random() * 40),
+                        destination: destinations[i % destinations.length],
+                        eta: eta.toISOString(),
+                        status: statuses[i % statuses.length],
+                        locationName: locations[i % locations.length],
+                        draught: (5 + Math.random() * 15).toFixed(1)
+                    });
+                }
+                resolve(vessels);
+            }, 500));
+        }
+
         function drawVessels(vessels) {
             markers.clearLayers();
             const newMarkers = [];
-            
-            vessels.forEach(vessel => {
-                const iconColor = getVesselColor(vessel.type);
-                const vesselIcon = L.divIcon({
-                    html: `<i class="fa-solid fa-ship vessel-icon" style="color:${iconColor}; transform: rotate(${vessel.course - 45}deg);"></i>`,
-                    className: 'ship-marker',
-                    iconSize: [24, 24]
-                });
-
-                const marker = L.marker([vessel.lat, vessel.lon], { icon: vesselIcon });
-                marker.bindPopup(createPopupContent(vessel));
+            vessels.forEach(v => {
+                const icon = L.divIcon({ html: `<i class="fa-solid fa-location-arrow vessel-icon" style="color:${getVesselColor(v.type)}; transform: rotate(${v.course - 45}deg);"></i>`, className: 'ship-marker', iconSize: [24, 24] });
+                const marker = L.marker([v.lat, v.lon], { icon });
+                marker.bindTooltip(`<b>${v.name}</b><br>${v.type}`).bindPopup(createPopupContent(v));
                 newMarkers.push(marker);
             });
             markers.addLayers(newMarkers);
         }
-
-        function createPopupContent(vessel) {
-            const etaFormatted = formatRelativeTime(vessel.eta);
-            return `
-                <div class="space-y-2">
-                    <h3 class="text-lg font-bold text-cyan-400">${vessel.name}</h3>
-                    <hr class="border-slate-600"/>
-                    <p><strong>IMO:</strong> ${vessel.imo}</p>
-                    <p><strong>Type:</strong> ${vessel.type}</p>
-                    <p><strong>Destination:</strong> ${vessel.destination}</p>
-                    <p><strong>ETA:</strong> ${vessel.eta} <span class="text-cyan-300">(${etaFormatted})</span></p>
-                    <p><strong>Status:</strong> <span class="font-semibold" style="color:${getVesselColor(vessel.type)}">${vessel.status}</span></p>
-                    <p><strong>Location:</strong> ${vessel.locationName} <br><span class="text-sm text-slate-400">${vessel.lat.toFixed(4)}°, ${vessel.lon.toFixed(4)}°</span></p>
-                    <hr class="border-slate-600"/>
-                    <p><strong>Flag:</strong> <img src="https://flags.fmcdn.net/data/flags/mini/${vessel.flag.code.toLowerCase()}.png" class="inline h-4 w-6 mr-1" alt="${vessel.flag.name}"> ${vessel.flag.name}</p>
-                    <p><strong>Speed/Course:</strong> ${vessel.speed} kn / ${vessel.course}°</p>
-                    <p><strong>Draught:</strong> ${vessel.draught} m</p>
-                </div>
-            `;
-        }
-
-        function getVesselColor(type) {
-            switch (type) {
-                case 'Container': return '#38bdf8'; // sky-500
-                case 'Tanker': return '#f87171'; // red-500
-                case 'Bulk Carrier': return '#fb923c'; // orange-400
-                case 'Cargo': return '#a78bfa'; // violet-400
-                default: return '#60a5fa'; // blue-400
-            }
-        }
         
-        function filterAndDrawVessels() {
-            const searchTerm = document.getElementById('search-input').value.toLowerCase();
-            const selectedType = document.getElementById('ship-type-filter').value;
-
-            const filteredVessels = currentVessels.filter(vessel => {
-                const matchesSearch = vessel.name.toLowerCase().includes(searchTerm) || vessel.imo.startsWith(searchTerm);
-                const matchesType = selectedType === 'all' || vessel.type === selectedType;
-                return matchesSearch && matchesType;
-            });
-            drawVessels(filteredVessels);
-        }
-
-        // --- 4. AUTHENTICATION UI ---
-        function setupAuthUI(user) {
-            const authContainer = document.getElementById('auth-container');
-            const modal = document.getElementById('login-modal');
-
-            if (user) {
-                authContainer.innerHTML = `
-                    <div class="flex items-center gap-3">
-                        <span class="text-sm text-slate-300">UID: ${user.uid}</span>
-                        <button id="logout-button" class="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded-md transition">Logout</button>
-                    </div>`;
-                document.getElementById('logout-button').addEventListener('click', () => signOut(auth));
-                modal.classList.add('hidden');
-            } else {
-                authContainer.innerHTML = `<button id="open-modal-button" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-2 px-4 rounded-md transition">Login</button>`;
-                document.getElementById('open-modal-button').addEventListener('click', () => modal.classList.remove('hidden'));
-            }
-        }
-
-        function setupAuthListeners() {
-            const modal = document.getElementById('login-modal');
-            const authError = document.getElementById('auth-error');
-
-            document.getElementById('close-modal-btn').addEventListener('click', () => modal.classList.add('hidden'));
-
-            document.getElementById('login-btn').addEventListener('click', () => {
-                const email = document.getElementById('email').value;
-                const password = document.getElementById('password').value;
-                signInWithEmailAndPassword(auth, email, password)
-                    .catch(error => authError.textContent = error.message);
-            });
-
-            document.getElementById('signup-btn').addEventListener('click', () => {
-                const email = document.getElementById('email').value;
-                const password = document.getElementById('password').value;
-                createUserWithEmailAndPassword(auth, email, password)
-                    .catch(error => authError.textContent = error.message);
-            });
-            
-            onAuthStateChanged(auth, user => {
-                setupAuthUI(user);
-                // In a real app, you would fetch user-specific data here.
-            });
-        }
-
-        // --- 5. HELPER FUNCTIONS ---
-        function formatRelativeTime(etaString) {
-            const etaDate = new Date(etaString);
+        function formatTimeRemaining(eta) {
+            const etaDate = new Date(eta);
             const now = new Date();
             const diff = etaDate - now;
 
-            if (isNaN(diff)) return 'Invalid date';
-            if (diff < 0) return 'Arrived';
+            if (diff < 0) return "(Arrived)";
 
-            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-            const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+            const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+            const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            
+            return `(in ${d}d ${h}h)`;
+        }
+        
+        function getStatusColor(status) {
+            switch(status) {
+                case 'Underway': return 'text-purple-400';
+                case 'Moored': return 'text-green-400';
+                case 'At Anchor': return 'text-yellow-400';
+                default: return 'text-slate-400';
+            }
+        }
 
-            if (days === 0 && hours === 0) return 'Arriving now';
-            let result = 'in ';
-            if (days > 0) result += `${days}d `;
-            if (hours > 0) result += `${hours}h`;
-            return result.trim();
+        function createPopupContent(v) { 
+            const etaDate = new Date(v.eta);
+            const formattedETA = `${etaDate.getFullYear()}-${(etaDate.getMonth()+1).toString().padStart(2,'0')}-${etaDate.getDate().toString().padStart(2,'0')} ${etaDate.getHours().toString().padStart(2, '0')}:${etaDate.getMinutes().toString().padStart(2, '0')} UTC`;
+            
+            return `
+                <div class="space-y-2 text-sm">
+                    <h3 class="text-xl font-bold text-cyan-400">${v.name}</h3>
+                    <hr class="border-slate-600">
+                    <p><strong>IMO:</strong> ${v.imo}</p>
+                    <p><strong>Type:</strong> ${v.type}</p>
+                    <p><strong>Destination:</strong> ${v.destination}</p>
+                    <p><strong>ETA:</strong> ${formattedETA} <span class="text-cyan-400 font-semibold">${formatTimeRemaining(v.eta)}</span></p>
+                    <p><strong>Status:</strong> <span class="font-bold ${getStatusColor(v.status)}">${v.status}</span></p>
+                    <div>
+                        <p><strong>Location:</strong> ${v.locationName}</p>
+                        <p class="text-xs text-slate-400">${v.lat.toFixed(4)}°, ${v.lon.toFixed(4)}°</p>
+                    </div>
+                    <hr class="border-slate-600">
+                    <p class="flex items-center gap-2"><strong>Flag:</strong> <img src="https://flags.fmcdn.net/data/flags/mini/${v.flag.code.toLowerCase()}.png" class="w-5 h-auto"> ${v.flag.name}</p>
+                    <p><strong>Speed/Course:</strong> ${v.speed.toFixed(1)} kn / ${Math.round(v.course)}°</p>
+                    <p><strong>Draught:</strong> ${v.draught} m</p>
+                </div>
+            `;
+        }
+        function getVesselColor(type) { return type === 'Container' ? '#38bdf8' : type === 'Tanker' ? '#f87171' : '#a78bfa'; }
+        
+        function filterAndDrawVessels() {
+            const term = document.getElementById('search-input').value.toLowerCase();
+            const type = document.getElementById('ship-type-filter').value;
+            const filtered = currentVessels.filter(v => (v.name.toLowerCase().includes(term) || v.imo.startsWith(term)) && (type === 'all' || v.type === type));
+            drawVessels(filtered);
+        }
+
+        function locatePortOnMap(lat, lon) { switchView(true); map.setView([lat, lon], 12); }
+        
+        // --- 5. AUTHENTICATION ---
+        function setupAuthUI(user) {
+            const container = document.getElementById('auth-container');
+            container.innerHTML = user ? `<button id="logout-button" class="bg-red-600 hover:bg-red-500 font-bold py-2 px-4 rounded">Logout</button>` : `<button id="open-modal-button" class="bg-cyan-600 hover:bg-cyan-500 font-bold py-2 px-4 rounded">Login</button>`;
+            if (user) document.getElementById('logout-button').addEventListener('click', () => signOut(auth));
+            else document.getElementById('open-modal-button').addEventListener('click', () => document.getElementById('login-modal').classList.remove('hidden'));
+        }
+
+        function setupAuthListeners() {
+            onAuthStateChanged(auth, setupAuthUI);
+            const modal = document.getElementById('login-modal'), errorEl = document.getElementById('auth-error');
+            const emailEl = document.getElementById('email'), passwordEl = document.getElementById('password');
+            document.getElementById('close-modal-btn').addEventListener('click', () => modal.classList.add('hidden'));
+            const handleAuth = (promise) => promise.catch(err => errorEl.textContent = err.message);
+            document.getElementById('login-btn').addEventListener('click', () => handleAuth(signInWithEmailAndPassword(auth, emailEl.value, passwordEl.value)));
+            document.getElementById('signup-btn').addEventListener('click', () => handleAuth(createUserWithEmailAndPassword(auth, emailEl.value, passwordEl.value)));
         }
 
         // --- 6. APP START ---
         document.addEventListener('DOMContentLoaded', () => {
             initializeMap();
-            setupAuthListeners();
+            if (auth) setupAuthListeners();
+            else document.getElementById('auth-container').innerHTML = `<span class="text-sm text-yellow-400">Login Disabled</span>`;
+            searchPorts();
+            document.getElementById('container-search-btn').addEventListener('click', searchContainer);
+            document.getElementById('db-vessel-search-btn').addEventListener('click', searchVessels);
+            document.getElementById('db-port-search').addEventListener('input', searchPorts);
+            document.getElementById('db-port-country').addEventListener('input', searchPorts);
             document.getElementById('search-input').addEventListener('input', filterAndDrawVessels);
             document.getElementById('ship-type-filter').addEventListener('change', filterAndDrawVessels);
+            document.getElementById('port-results-tbody').addEventListener('click', e => { if (e.target.closest('.locate-port-btn')) locatePortOnMap(e.target.closest('.locate-port-btn').dataset.lat, e.target.closest('.locate-port-btn').dataset.lon); });
         });
-
     </script>
 </body>
 </html>
